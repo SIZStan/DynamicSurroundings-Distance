@@ -37,7 +37,6 @@ import org.orecruncher.dsurround.client.sound.SoundBuilder;
 import org.orecruncher.dsurround.client.sound.SoundEngine;
 import org.orecruncher.dsurround.client.sound.SoundInstance;
 import org.orecruncher.lib.random.XorShiftRandom;
-import org.orecruncher.lib.task.Scheduler;
 
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.util.ResourceLocation;
@@ -45,6 +44,7 @@ import net.minecraft.util.SoundCategory;
 import net.minecraft.util.SoundEvent;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -52,6 +52,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 public final class HumDinger {
 
 	private static boolean hasPlayed = false;
+	private static SoundEvent pending;
 
 	@SubscribeEvent
 	public static void onGuiOpen(@Nonnull final GuiOpenEvent event) {
@@ -69,20 +70,31 @@ public final class HumDinger {
 			if (!StringUtils.isEmpty(res)) {
 				final SoundEvent se = SoundEvent.REGISTRY.getObject(new ResourceLocation(res));
 				if (se != null) {
-					Scheduler.scheduleDeferred(Side.CLIENT, () -> {
-						try {
-							final SoundInstance snd = SoundBuilder.create(se, SoundCategory.MASTER);
-							SoundEngine.instance().playSound(snd);
-						} catch (final Throwable t) {
-							ModBase.log().error("Error executing ding", t);
-						}
-					});
+					// GuiOpen can run inside Minecraft's scheduled-task lock (IAS opens the
+					// main menu from one). Scheduler.scheduleDeferred starts another thread
+					// and joins it while that thread calls addScheduledTask, which needs the
+					// same lock. Play on the next client tick instead.
+					pending = se;
 				} else {
 					ModBase.log().warn("Unable to locate startup sound [%s]", res);
 				}
 			} else {
 				ModBase.log().warn("Improperly formatted startup sound list!");
 			}
+		}
+	}
+
+	@SubscribeEvent
+	public static void onClientTick(@Nonnull final TickEvent.ClientTickEvent event) {
+		if (pending == null || event.phase != TickEvent.Phase.END || event.side != Side.CLIENT)
+			return;
+		final SoundEvent se = pending;
+		pending = null;
+		try {
+			final SoundInstance snd = SoundBuilder.create(se, SoundCategory.MASTER);
+			SoundEngine.instance().playSound(snd);
+		} catch (final Throwable t) {
+			ModBase.log().error("Error executing ding", t);
 		}
 	}
 }
