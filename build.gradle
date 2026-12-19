@@ -108,7 +108,8 @@ dependencies {
     if (fileTree(dir: 'libs').filter { it.name.startsWith('OreLib') }.getFiles().size() == 0)
         compile "curse.maven:OreLib-307806:2820815"
 
-    compileOnly "team.chisel:Chisel:MC${minecraft_version}-1.0.2.45"
+    //compileOnly "team.chisel:Chisel:MC${minecraft_version}-1.0.2.45"
+    compileOnly fg.deobf("curse.maven:chisel-235279:2915375")
     compileOnly "curse.maven:BiomesOPlenty-220318:2715506"
     compileOnly "curse.maven:CreativeCore-257814:3467576"
     compileOnly "curse.maven:LittleTiles-257818:3483878"
